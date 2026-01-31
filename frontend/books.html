@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Buku - Library System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/auth.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        .book-actions {
+            margin-top: 1rem;
+            text-align: right;
+        }
+
+        /* Simple Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            /* Lebarkan dikit buat peta */
+        }
+
+        #map {
+            height: 250px;
+            width: 100%;
+            margin-top: 1rem;
+            border-radius: 8px;
+            display: none;
+            /* Hide default, show after loc found */
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <a href="dashboard.html" style="text-decoration: none; font-weight: bold; font-size: 1.2rem; color: #333;">←
+            Dashboard</a>
+        <span id="userName">User</span>
+    </nav>
+
+    <div class="container">
+        <h1>Jelajahi Koleksi</h1>
+        <div class="grid" id="bookGrid">
+            <p>Loading...</p>
+        </div>
+    </div>
+
+    <!-- Modal Pinjam -->
+    <div id="borrowModal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Konfirmasi Peminjaman</h2>
+            <p>Anda akan meminjam buku ini. Sistem akan mencatat lokasi Anda saat ini.</p>
+            <p id="locationStatus" style="font-size: 0.9rem; color: #666;">Menunggu lokasi...</p>
+
+            <input type="hidden" id="selectedBookId">
+            <input type="hidden" id="lat">
+            <input type="hidden" id="long">
+
+            <!-- Peta -->
+            <div id="map"></div>
+
+            <div style="margin-top: 1.5rem; display: flex; gap: 10px;">
+                <button onclick="closeModal()" style="background: #ccc; color: #333;">Batal</button>
+                <button onclick="confirmBorrow()" id="confirmBtn" disabled>Konfirmasi</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const user = checkAuth();
+        document.getElementById('userName').textContent = user.name;
+
+        // Init Map
+        let map, marker;
+
+        // Load Books
+        async function loadBooks() {
+            try {
+                const response = await fetch(`${API_URL}/books`);
+                const books = await response.json();
+
+                const grid = document.getElementById('bookGrid');
+                grid.innerHTML = '';
+
+                if (books.length === 0) {
+                    grid.innerHTML = '<p>Belum ada buku tersedia.</p>';
+                    return;
+                }
+
+                books.forEach(book => {
+                    const div = document.createElement('div');
+                    div.className = 'book-card';
+                    div.innerHTML = `
+                        <div>
+                            <div style="background: #eee; height: 150px; border-radius: 6px; margin-bottom: 1rem; display: flex; align-items: center; justify-content: center; color: #999;">
+                                📖 Cover
+                            </div>
+                            <h3>${book.title}</h3>
+                            <p style="color: #666;">${book.author}</p>
+                            <p style="font-size: 0.9rem; margin-top: 5px;">Stok: <strong>${book.stock}</strong></p>
+                        </div>
+                        <div class="book-actions">
+                            ${book.stock > 0
+                            ? `<button onclick="openBorrowModal(${book.id}, '${book.title}')">Pinjam</button>`
+                            : `<button disabled style="background: #ccc; cursor: not-allowed;">Habis</button>`
+                        }
+                        </div>
+                    `;
+                    grid.appendChild(div);
+                });
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        // Modal Logic
+        const modal = document.getElementById('borrowModal');
+
+        function openBorrowModal(id, title) {
+            document.getElementById('selectedBookId').value = id;
+            document.getElementById('modalTitle').innerText = `Pinjam: ${title}`;
+            document.getElementById('map').style.display = 'none'; // Sembunyikan dulu
+            modal.style.display = 'flex';
+            getLocation();
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+        }
+
+        function getLocation() {
+            const status = document.getElementById('locationStatus');
+            const submitBtn = document.getElementById('confirmBtn');
+            const mapDiv = document.getElementById('map');
+
+            status.textContent = 'Mencari lokasi...';
+
+            if (!navigator.geolocation) {
+                status.textContent = 'Browser tidak mendukung Geolocation.';
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const long = pos.coords.longitude;
+
+                    document.getElementById('lat').value = lat;
+                    document.getElementById('long').value = long;
+                    status.textContent = `Lokasi terkunci: ${lat.toFixed(4)}, ${long.toFixed(4)}`;
+                    submitBtn.removeAttribute('disabled');
+
+                    // Show Map
+                    mapDiv.style.display = 'block';
+
+                    if (!map) {
+                        map = L.map('map').setView([lat, long], 15);
+                        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                            maxZoom: 19,
+                            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                        }).addTo(map);
+                        marker = L.marker([lat, long]).addTo(map)
+                            .bindPopup("Lokasi Anda").openPopup();
+                    } else {
+                        map.setView([lat, long], 15);
+                        marker.setLatLng([lat, long])
+                            .bindPopup("Lokasi Anda").openPopup();
+                        map.invalidateSize(); // Fix render bug if hidden
+                    }
+                },
+                (err) => {
+                    status.textContent = 'Gagal mengambil lokasi. Izinkan akses lokasi!';
+                }
+            );
+        }
+
+        async function confirmBorrow() {
+            const bookId = document.getElementById('selectedBookId').value;
+            const lat = document.getElementById('lat').value;
+            const long = document.getElementById('long').value;
+
+            try {
+                const response = await fetchWithAuth('/borrow', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        bookId: bookId,
+                        latitude: parseFloat(lat),
+                        longitude: parseFloat(long)
+                    })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showToast('Peminjaman Berhasil!', 'success');
+                    closeModal();
+                    loadBooks(); // Refresh
+                } else {
+                    showToast('Gagal: ' + result.message, 'error');
+                }
+            } catch (error) {
+                showToast('Terjadi kesalahan koneksi', 'error');
+            }
+        }
+
+        loadBooks();
+    </script>
+</body>
+
+</html>

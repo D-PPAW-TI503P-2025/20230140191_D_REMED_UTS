@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library System UCP 1</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 20px auto; padding: 20px; }
+        .card { border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 8px; }
+        .form-group { margin-bottom: 10px; }
+        label { display: block; margin-bottom: 5px; }
+        input { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { background: #28a745; color: white; border: none; padding: 10px 15px; cursor: pointer; }
+        button:hover { background: #218838; }
+        h2 { border-bottom: 2px solid #eee; padding-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Library System (UCP 1)</h1>
+
+    <!-- List Buku -->
+    <section>
+        <h2>Daftar Buku</h2>
+        <button onclick="loadBooks()">Refresh List Buku</button>
+        <div id="bookList" style="margin-top: 15px;">
+            <p>Loading...</p>
+        </div>
+    </section>
+
+    <!-- Form Peminjaman -->
+    <section style="margin-top: 40px; background: #f9f9f9; padding: 20px; border-radius: 8px;">
+        <h2>Form Peminjaman (Simulasi User)</h2>
+        <div class="form-group">
+            <label>ID Buku:</label>
+            <input type="number" id="borrowBookId" placeholder="Contoh: 1">
+        </div>
+        <div class="form-group">
+            <label>User ID (Header x-user-id):</label>
+            <input type="number" id="userId" value="1">
+        </div>
+        <div class="form-group">
+            <button type="button" onclick="getLocation()">Ambil Lokasi Saya</button>
+            <p id="locationStatus" style="font-size: 0.9em; color: #666;">Koordinat: - , -</p>
+        </div>
+        <input type="hidden" id="lat">
+        <input type="hidden" id="long">
+        
+        <button onclick="borrowBook()">Pinjam Buku</button>
+        <p id="message" style="margin-top: 10px; font-weight: bold;"></p>
+    </section>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+
+        // 1. Load Data Buku
+        async function loadBooks() {
+            try {
+                const response = await fetch(`${API_URL}/books`);
+                const books = await response.json();
+                
+                const listDiv = document.getElementById('bookList');
+                listDiv.innerHTML = '';
+
+                if (books.length === 0) {
+                    listDiv.innerHTML = '<p>Tidak ada buku tersedia.</p>';
+                    return;
+                }
+
+                books.forEach(book => {
+                    const item = document.createElement('div');
+                    item.className = 'card';
+                    item.innerHTML = `
+                        <h3>${book.title} (ID: ${book.id})</h3>
+                        <p>Penulis: ${book.author}</p>
+                        <p>Stok: <strong>${book.stock}</strong></p>
+                    `;
+                    listDiv.appendChild(item);
+                });
+            } catch (error) {
+                console.error(error);
+                document.getElementById('bookList').innerHTML = '<p style="color:red">Gagal mengambil data buku.</p>';
+            }
+        }
+
+        // 2. Ambil Geolocation Browser
+        function getLocation() {
+            const status = document.getElementById('locationStatus');
+            if (!navigator.geolocation) {
+                status.textContent = 'Geolocation tidak didukung browser ini.';
+                return;
+            }
+            status.textContent = 'Mencari lokasi...';
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const long = position.coords.longitude;
+                    document.getElementById('lat').value = lat;
+                    document.getElementById('long').value = long;
+                    status.textContent = `Koordinat: ${lat.toFixed(4)}, ${long.toFixed(4)}`;
+                },
+                () => {
+                    status.textContent = 'Gagal mengambil lokasi. Pastikan izin lokasi aktif.';
+                }
+            );
+        }
+
+        // 3. Fungsi Pinjam Buku
+        async function borrowBook() {
+            const bookId = document.getElementById('borrowBookId').value;
+            const userId = document.getElementById('userId').value;
+            const lat = document.getElementById('lat').value;
+            const long = document.getElementById('long').value;
+            const msg = document.getElementById('message');
+
+            if (!bookId || !lat || !long) {
+                msg.style.color = 'red';
+                msg.textContent = 'Harap isi ID Buku dan ambil Lokasi terlebih dahulu!';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/borrow`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-user-role': 'user',
+                        'x-user-id': userId
+                    },
+                    body: JSON.stringify({
+                        bookId: bookId,
+                        latitude: parseFloat(lat),
+                        longitude: parseFloat(long)
+                    })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    msg.style.color = 'green';
+                    msg.innerHTML = `Sukses! ${result.message}`;
+                    loadBooks(); // Refresh stok
+                } else {
+                    msg.style.color = 'red';
+                    msg.textContent = `Gagal: ${result.message}`;
+                }
+            } catch (error) {
+                msg.style.color = 'red';
+                msg.textContent = 'Terjadi kesalahan koneksi.';
+            }
+        }
+
+        // Load awal
+        loadBooks();
+    </script>
+</body>
+</html>

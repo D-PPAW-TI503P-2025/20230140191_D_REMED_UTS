@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Library System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/auth.js"></script>
+    <style>
+        .welcome-section {
+            text-align: center;
+            padding: 3rem 1rem;
+        }
+
+        .menu-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            text-align: center;
+            text-decoration: none;
+            color: var(--text);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+
+        .menu-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .menu-icon {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="brand">Library System</div>
+        <div class="nav-user">
+            <span id="userName" style="font-weight: 500;">Halo, User</span>
+            <button onclick="logout()" class="logout-btn">Logout</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="welcome-section">
+            <h1 id="welcomeTitle">Selamat Datang</h1>
+            <p style="font-size: 1.1rem; max-width: 600px; margin: 0 auto;">
+                Akses perpustakaan digital Anda dengan mudah. Kelola peminjaman dan jelajahi koleksi buku kami.
+            </p>
+        </div>
+
+        <div class="grid" id="menuGrid" style="margin-top: 3rem;">
+            <!-- Menu will be injected via JS -->
+        </div>
+    </div>
+
+    <script>
+        // Init
+        const user = checkAuth();
+        document.getElementById('userName').textContent = `Halo, ${user.name}`;
+        document.getElementById('welcomeTitle').textContent = `Halo, ${user.role === 'admin' ? 'Admin' : user.name}!`;
+
+        const menuGrid = document.getElementById('menuGrid');
+
+        // Common Menu
+        const menuItems = [
+            {
+                title: 'Digital Library',
+                desc: 'Jelajahi dan pinjam buku koleksi kami.',
+                icon: '📚',
+                link: 'books.html',
+                roles: ['user', 'admin']
+            },
+            {
+                title: user.role === 'admin' ? 'Data Peminjaman' : 'Riwayat Peminjaman',
+                desc: user.role === 'admin' ? 'Lihat daftar user yang sedang meminjam.' : 'Cek status dan histori peminjaman Anda.',
+                icon: '🕒',
+                link: 'history.html',
+                roles: ['user', 'admin']
+            },
+            {
+                title: 'Kelola Buku',
+                desc: 'Tambah, update, dan hapus data buku.',
+                icon: '⚙️',
+                link: 'admin-books.html',
+                roles: ['admin']
+            }
+        ];
+
+        menuItems.forEach(item => {
+            if (item.roles.includes(user.role)) {
+                const card = document.createElement('a');
+                card.className = 'menu-card';
+                card.href = item.link;
+                card.innerHTML = `
+                    <span class="menu-icon">${item.icon}</span>
+                    <h3>${item.title}</h3>
+                    <p style="color: #666; font-size: 0.9rem;">${item.desc}</p>
+                `;
+                menuGrid.appendChild(card);
+            }
+        });
+    </script>
+</body>
+
+</html>

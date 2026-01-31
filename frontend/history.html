@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Riwayat Peminjaman - Library System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/auth.js"></script>
+</head>
+
+<body>
+    <nav class="navbar">
+        <a href="dashboard.html" style="text-decoration: none; font-weight: bold; font-size: 1.2rem; color: #333;">←
+            Dashboard</a>
+        <span id="userName">User</span>
+    </nav>
+
+    <div class="container">
+        <h1>Riwayat Peminjaman</h1>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Judul Buku</th>
+                    <th>Penulis</th>
+                    <th id="userCol" style="display:none;">Peminjam</th> <!-- Admin Only -->
+                    <th>Tanggal Pinjam</th>
+                    <th>Lokasi</th>
+                </tr>
+            </thead>
+            <tbody id="historyTable">
+                <tr>
+                    <td colspan="5">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const user = checkAuth();
+        document.getElementById('userName').textContent = user.name;
+
+        if (user.role === 'admin') {
+            document.querySelector('h1').textContent = 'Daftar Peminjaman User';
+            document.getElementById('userCol').style.display = 'table-cell';
+        }
+
+        async function loadHistory() {
+            try {
+                const response = await fetchWithAuth('/borrow');
+                if (!response.ok) throw new Error('Gagal ambil data');
+
+                const logs = await response.json();
+                const tbody = document.getElementById('historyTable');
+                tbody.innerHTML = '';
+
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Belum ada riwayat.</td></tr>';
+                    return;
+                }
+
+                logs.forEach(log => {
+                    const date = new Date(log.borrowDate).toLocaleString('id-ID');
+                    let userCell = '';
+                    if (user.role === 'admin') {
+                        // Safe check if User relation exists or not
+                        const borrowerName = log.User ? log.User.name : `User ID: ${log.userId}`;
+                        userCell = `<td>${borrowerName}</td>`;
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${log.Book ? log.Book.title : 'Buku dihapus'}</td>
+                        <td>${log.Book ? log.Book.author : '-'}</td>
+                        ${userCell}
+                        <td>${date}</td>
+                        <td>
+                            <a href="https://www.google.com/maps?q=${log.latitude},${log.longitude}" target="_blank" style="color: blue; text-decoration: underline;">
+                                Lihat Peta
+                            </a>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (error) {
+                console.error(error);
+                showToast('Gagal memuat riwayat peminjaman', 'error');
+                document.getElementById('historyTable').innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Gagal memuat data.</td></tr>';
+            }
+        }
+
+        loadHistory();
+    </script>
+</body>
+
+</html>
